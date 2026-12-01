@@ -2,6 +2,8 @@ package vn.rikkei.cinemabox.booking;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.rikkei.cinemabox.common.InvalidStateException;
+import vn.rikkei.cinemabox.common.NotEnoughSeatsException;
 import vn.rikkei.cinemabox.common.ResourceNotFoundException;
 import vn.rikkei.cinemabox.customer.Customer;
 import vn.rikkei.cinemabox.customer.CustomerRepository;
@@ -12,19 +14,21 @@ import vn.rikkei.cinemabox.showtime.ShowtimeRepository;
 /**
  * Đặt vé an toàn khi nhiều người đặt cùng lúc.
  *
- * <p>Cách chống bán vượt: cập nhật ghế bằng một câu UPDATE nguyên tử có điều kiện
- * {@code available_seats >= quantity}. Nếu 0 dòng bị ảnh hưởng nghĩa là thực sự không đủ ghế.
+ * <p>Chống bán vượt ghế bằng khoá bi quan trên dòng suất chiếu
+ * ({@link ShowtimeRepository#findByIdForUpdate(Long)}). Mỗi transaction giữ khoá tới khi
+ * commit/rollback nên các transaction khác phải chờ và luôn đọc available_seats mới nhất.
+ * Không bao giờ bán vượt, không âm, không từ chối nhầm.
  *
- * <p>Hoàn tác khi thanh toán lỗi: trừ ghế, gọi cổng thanh toán và lưu vé nằm trong cùng một
- * transaction. Nếu {@link vn.rikkei.cinemabox.payment.PaymentFailedException} được ném ra,
- * toàn bộ transaction rollback nên số ghế trở về như cũ và không có vé CONFIRMED nào được lưu.
+ * <p>Hoàn tác khi thanh toán lỗi: {@link #book} chạy trong một transaction; nếu
+ * PaymentGateway.charge ném PaymentFailedException thì toàn bộ thay đổi (trừ ghế, thêm vé)
+ * bị rollback nên dữ liệu giữ nguyên.
  */
 @Service
 public class BookingService {
 
     private static final String CONFIRMED = "CONFIRMED";
     private static final String CANCELLED = "CANCELLED";
-    private static final int GOLD_DISCOUNT_PERCENT = 90;
+    private static final String GOLD = "GOLD";
 
     private final BookingRepository bookingRepository;
     private final CustomerRepository customerRepository;
@@ -42,25 +46,29 @@ public class BookingService {
     }
 
     @Transactional
-    public BookingResponse create(CreateBookingRequest req) {
+    public BookingResponse book(BookingRequest req) {
         Customer customer = customerRepository.findById(req.customerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng id=" + req.customerId()));
-        Showtime showtime = showtimeRepository.findById(req.showtimeId())
+
+        // Khoá bi quan: chỉ một transaction đặt vé trên suất này tại một thời điểm.
+        Showtime showtime = showtimeRepository.findByIdForUpdate(req.showtimeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy suất chiếu id=" + req.showtimeId()));
 
         int quantity = req.quantity();
-        int updated = showtimeRepository.decrementSeats(showtime.getId(), quantity);
-        if (updated == 0) {
-            throw new NotEnoughSeatsException(
-                    "Suất chiếu id=" + showtime.getId() + " không còn đủ ghế");
+        if (showtime.getAvailableSeats() < quantity) {
+            throw new NotEnoughSeatsException("Suất chiếu id=" + req.showtimeId() + " không đủ ghế: còn "
+                    + showtime.getAvailableSeats() + ", cần " + quantity);
         }
 
         long totalAmount = showtime.getPrice() * quantity;
-        if ("GOLD".equals(customer.getMemberLevel())) {
-            totalAmount = totalAmount * GOLD_DISCOUNT_PERCENT / 100;
+        if (GOLD.equals(customer.getMemberLevel())) {
+            totalAmount = totalAmount * 90 / 100; // giảm 10%, làm tròn xuống
         }
 
+        // Cổng thanh toán có thể ném PaymentFailedException -> transaction rollback.
         String paymentRef = paymentGateway.charge(customer.getId(), totalAmount);
+
+        showtime.setAvailableSeats(showtime.getAvailableSeats() - quantity);
 
         Booking booking = new Booking();
         booking.setCustomer(customer);
@@ -69,20 +77,34 @@ public class BookingService {
         booking.setTotalAmount(totalAmount);
         booking.setStatus(CONFIRMED);
         booking.setPaymentRef(paymentRef);
-        Booking saved = bookingRepository.save(booking);
-        return BookingResponse.from(saved);
+
+        return BookingResponse.from(bookingRepository.save(booking));
     }
 
-    @Transactional
-    public BookingResponse cancel(Long id) {
+    @Transactional(readOnly = true)
+    public BookingResponse getById(Long id) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé id=" + id));
+        return BookingResponse.from(booking);
+    }
+
+    /** Huỷ vé CONFIRMED: trả lại ghế và chuyển sang CANCELLED. */
+    @Transactional
+    public BookingResponse cancel(Long id) {
+        Booking booking = bookingRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé id=" + id));
+
         if (!CONFIRMED.equals(booking.getStatus())) {
-            throw new InvalidStateException("Chỉ hủy được vé ở trạng thái CONFIRMED");
+            throw new InvalidStateException("Vé id=" + id + " không ở trạng thái CONFIRMED");
         }
-        showtimeRepository.incrementSeats(booking.getShowtime().getId(), booking.getQuantity());
+
+        Showtime showtime = showtimeRepository.findByIdForUpdate(booking.getShowtime().getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy suất chiếu id=" + booking.getShowtime().getId()));
+
+        showtime.setAvailableSeats(showtime.getAvailableSeats() + booking.getQuantity());
         booking.setStatus(CANCELLED);
-        Booking saved = bookingRepository.save(booking);
-        return BookingResponse.from(saved);
+
+        return BookingResponse.from(bookingRepository.save(booking));
     }
 }

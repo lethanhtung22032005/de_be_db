@@ -2,7 +2,7 @@ package vn.rikkei.cinemabox.booking;
 
 import java.time.LocalDateTime;
 
-/** DTO trả ra cho một vé. */
+/** DTO trả ra ngoài cho một vé. Không trả entity trực tiếp. */
 public record BookingResponse(
         Long id,
         Long customerId,

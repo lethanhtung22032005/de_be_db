@@ -1,8 +1,9 @@
-SELECT b.id AS booking_id, m.title AS title, s.start_time AS start_time, b.quantity AS quantity, b.total_amount AS total_amount
+-- I3. Vé CONFIRMED của khách có email an.nguyen@example.com, theo start_time tăng dần.
+SELECT b.id AS booking_id, m.title, s.start_time, b.quantity, b.total_amount
 FROM bookings b
 JOIN customers c ON c.id = b.customer_id
 JOIN showtimes s ON s.id = b.showtime_id
-JOIN movies m ON m.id = s.movie_id
+JOIN movies    m ON m.id = s.movie_id
 WHERE c.email = 'an.nguyen@example.com'
   AND b.status = 'CONFIRMED'
 ORDER BY s.start_time ASC;

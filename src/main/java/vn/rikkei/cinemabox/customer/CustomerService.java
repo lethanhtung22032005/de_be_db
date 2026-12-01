@@ -5,12 +5,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.rikkei.cinemabox.common.BadRequestException;
 import vn.rikkei.cinemabox.common.ConflictException;
 import vn.rikkei.cinemabox.common.PageResponse;
 import vn.rikkei.cinemabox.common.ResourceNotFoundException;
 
 @Service
-@Transactional(readOnly = true)
 public class CustomerService {
 
     private final CustomerRepository customerRepository;
@@ -24,24 +24,31 @@ public class CustomerService {
         if (customerRepository.existsByEmail(req.email())) {
             throw new ConflictException("Email đã tồn tại: " + req.email());
         }
-        Customer customer = new Customer();
-        customer.setFullName(req.fullName().trim());
-        customer.setEmail(req.email().trim());
-        customer.setPhone(req.phone());
-        customer.setMemberLevel(req.memberLevel() == null ? "STANDARD" : req.memberLevel());
-        Customer saved = customerRepository.saveAndFlush(customer);
-        return CustomerResponse.from(saved);
+        Customer c = new Customer();
+        c.setFullName(req.fullName());
+        c.setEmail(req.email());
+        c.setPhone(req.phone());
+        c.setMemberLevel(req.memberLevel()); // null -> @PrePersist gán STANDARD
+        return CustomerResponse.from(customerRepository.save(c));
     }
 
+    @Transactional(readOnly = true)
     public CustomerResponse getById(Long id) {
-        Customer customer = customerRepository.findById(id)
+        Customer c = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng id=" + id));
-        return CustomerResponse.from(customer);
+        return CustomerResponse.from(c);
     }
 
+    @Transactional(readOnly = true)
     public PageResponse<CustomerResponse> list(int page, int size) {
-        Page<Customer> result = customerRepository.findAll(
+        if (page < 0) {
+            throw new BadRequestException("page phải lớn hơn hoặc bằng 0");
+        }
+        if (size < 1 || size > 50) {
+            throw new BadRequestException("size phải trong khoảng 1 đến 50");
+        }
+        Page<Customer> customers = customerRepository.findAll(
                 PageRequest.of(page, size, Sort.by("id").ascending()));
-        return PageResponse.from(result.map(CustomerResponse::from));
+        return PageResponse.from(customers.map(CustomerResponse::from));
     }
 }

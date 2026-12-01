@@ -10,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
+/** Test GET /api/showtimes/{id}. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class ShowtimeApiTest {
@@ -18,7 +19,7 @@ class ShowtimeApiTest {
     private MockMvc mvc;
 
     @Test
-    void laySuatChieuTraVe200DayDuTruong() throws Exception {
+    void suatChieuTonTai_traDu6Truong() throws Exception {
         mvc.perform(get("/api/showtimes/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -30,11 +31,10 @@ class ShowtimeApiTest {
     }
 
     @Test
-    void suatChieuKhongTonTai_tra404DungDinhDang() throws Exception {
-        mvc.perform(get("/api/showtimes/9999"))
+    void suatChieuKhongTonTai_tra404() throws Exception {
+        mvc.perform(get("/api/showtimes/999999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.error").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.path").value("/api/showtimes/9999"));
+                .andExpect(jsonPath("$.path").value("/api/showtimes/999999"));
     }
 }

@@ -1,6 +1,7 @@
+-- F3. Khách có tổng chi tiêu (vé CONFIRMED) từ 500.000 đồng trở lên.
 SELECT c.full_name AS full_name,
        c.email AS email,
-       SUM(b.quantity) AS so_lan_dat,
+       SUM(b.quantity)     AS so_lan_dat,
        SUM(b.total_amount) AS tong_chi_tieu
 FROM customers c
 JOIN bookings b ON b.customer_id = c.id AND b.status = 'CONFIRMED'

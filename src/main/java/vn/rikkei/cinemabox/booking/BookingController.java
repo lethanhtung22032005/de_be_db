@@ -19,14 +19,13 @@ public class BookingController {
         this.bookingService = bookingService;
     }
 
-    /** POST /api/bookings */
+    /** POST /api/bookings -> 201 + BookingResponse */
     @PostMapping
-    public ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
-        BookingResponse created = bookingService.create(req);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    public ResponseEntity<BookingResponse> book(@Valid @RequestBody BookingRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(bookingService.book(req));
     }
 
-    /** POST /api/bookings/{id}/cancel */
+    /** POST /api/bookings/{id}/cancel -> 200 + BookingResponse (status CANCELLED) */
     @PostMapping("/{id}/cancel")
     public BookingResponse cancel(@PathVariable Long id) {
         return bookingService.cancel(id);

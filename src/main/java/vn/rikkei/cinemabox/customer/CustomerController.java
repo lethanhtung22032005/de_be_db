@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import vn.rikkei.cinemabox.common.BadRequestException;
 import vn.rikkei.cinemabox.common.PageResponse;
 
 @RestController
@@ -23,11 +22,10 @@ public class CustomerController {
         this.customerService = customerService;
     }
 
-    /** POST /api/customers */
+    /** POST /api/customers -> 201 + CustomerResponse */
     @PostMapping
     public ResponseEntity<CustomerResponse> create(@Valid @RequestBody CreateCustomerRequest req) {
-        CustomerResponse created = customerService.create(req);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        return ResponseEntity.status(HttpStatus.CREATED).body(customerService.create(req));
     }
 
     /** GET /api/customers/{id} */
@@ -41,12 +39,6 @@ public class CustomerController {
     public PageResponse<CustomerResponse> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        if (page < 0) {
-            throw new BadRequestException("page phải lớn hơn hoặc bằng 0");
-        }
-        if (size < 1 || size > 50) {
-            throw new BadRequestException("size phải nằm trong khoảng 1 đến 50");
-        }
         return customerService.list(page, size);
     }
 }

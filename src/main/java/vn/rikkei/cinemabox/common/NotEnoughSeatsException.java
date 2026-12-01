@@ -1,6 +1,6 @@
-package vn.rikkei.cinemabox.booking;
+package vn.rikkei.cinemabox.common;
 
-/** Suất chiếu không còn đủ ghế. GlobalExceptionHandler trả 409 NOT_ENOUGH_SEATS. */
+/** Suất chiếu không đủ ghế. Chuyển thành 409 NOT_ENOUGH_SEATS. */
 public class NotEnoughSeatsException extends RuntimeException {
 
     public NotEnoughSeatsException(String message) {

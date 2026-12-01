@@ -1,24 +1,20 @@
 package vn.rikkei.cinemabox.showtime;
 
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     /**
-     * Trừ ghế một cách nguyên tử: chỉ cập nhật khi còn đủ ghế.
-     *
-     * @return số dòng cập nhật được; 0 nghĩa là không đủ ghế (hoặc không tồn tại)
+     * Khoá bi quan dòng suất chiếu (SELECT ... FOR UPDATE) để chống bán vượt ghế:
+     * mỗi transaction đặt vé giữ khoá, các transaction khác phải chờ nên luôn đọc
+     * available_seats mới nhất.
      */
-    @Modifying
-    @Query("UPDATE Showtime s SET s.availableSeats = s.availableSeats - :quantity "
-            + "WHERE s.id = :id AND s.availableSeats >= :quantity")
-    int decrementSeats(@Param("id") Long id, @Param("quantity") int quantity);
-
-    /** Trả lại ghế khi hủy vé. */
-    @Modifying
-    @Query("UPDATE Showtime s SET s.availableSeats = s.availableSeats + :quantity WHERE s.id = :id")
-    int incrementSeats(@Param("id") Long id, @Param("quantity") int quantity);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Showtime s where s.id = :id")
+    Optional<Showtime> findByIdForUpdate(@Param("id") Long id);
 }

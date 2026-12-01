@@ -2,7 +2,7 @@ package vn.rikkei.cinemabox.showtime;
 
 import java.time.LocalDateTime;
 
-/** DTO cho một suất chiếu. */
+/** DTO trả ra ngoài cho một suất chiếu. Không trả entity trực tiếp. */
 public record ShowtimeResponse(
         Long id,
         String movieTitle,
